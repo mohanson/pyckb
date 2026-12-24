@@ -1,6 +1,7 @@
 from . import bech32
 from . import config
 from . import denomination
+from . import hash
 from . import molecule
 from . import objectdict
 from . import rate

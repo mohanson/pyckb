@@ -1,8 +1,8 @@
-import hashlib
 import json
 
 import pyckb.bech32
 import pyckb.config
+import pyckb.hash
 import pyckb.molecule
 import pyckb.objectdict
 
@@ -16,10 +16,6 @@ script_hash_type_data = 0
 script_hash_type_type = 1
 script_hash_type_data1 = 2
 script_hash_type_data2 = 4
-
-
-def hash(data: bytearray) -> bytearray:
-    return bytearray(hashlib.blake2b(data, digest_size=32, person=b'ckb-default-hash').digest())
 
 
 class Script:
@@ -98,7 +94,7 @@ class Script:
         return cls.addr_decode_v1(data)
 
     def hash(self) -> bytearray:
-        return hash(self.molecule())
+        return pyckb.hash.blake2b(self.molecule())
 
     def json(self) -> dict:
         return {
@@ -415,7 +411,7 @@ class RawTransaction:
         return json.dumps(self.json())
 
     def hash(self) -> bytearray:
-        return hash(self.molecule())
+        return pyckb.hash.blake2b(self.molecule())
 
     def json(self) -> dict:
         return {
@@ -519,7 +515,7 @@ class Transaction:
             l = len(e)
             b.extend(l.to_bytes(8, 'little'))
             b.extend(e)
-        return hash(b)
+        return pyckb.hash.blake2b(b)
 
     def json(self) -> dict:
         r = self.raw.json()
@@ -775,7 +771,7 @@ class Header:
         return json.dumps(self.json())
 
     def hash(self) -> bytearray:
-        return hash(self.molecule())
+        return pyckb.hash.blake2b(self.molecule())
 
     def json(self) -> dict:
         r = self.raw.json()
