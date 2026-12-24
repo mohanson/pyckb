@@ -4,13 +4,14 @@ import math
 import typing
 
 import pyckb.config
-import pyckb.core
+import pyckb.transaction
 import pyckb.denomination
 import pyckb.rpc
+import pyckb.secp256k1_key
 
 
 class WalletTransactionAnalyzer:
-    def __init__(self, tx: pyckb.core.Transaction) -> None:
+    def __init__(self, tx: pyckb.transaction.Transaction) -> None:
         self.tx = tx
 
     def analyze_mining_fee(self) -> None:
@@ -20,7 +21,7 @@ class WalletTransactionAnalyzer:
         for e in self.tx.raw.inputs:
             out_point = e.previous_output
             result = pyckb.rpc.get_transaction('0x' + out_point.tx_hash.hex())
-            origin = pyckb.core.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
+            origin = pyckb.transaction.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
             sender_capacity += origin.capacity
         for e in self.tx.raw.outputs:
             output_capacity += e.capacity
@@ -46,8 +47,8 @@ class WalletTransactionAnalyzer:
                 request_blocknumber = e.since & 0xffffffffffffff
                 assert current_blocknumber >= request_blocknumber
             if e.since >> 56 == 0x20:
-                current_epoch = pyckb.core.epoch_decode(int(pyckb.rpc.get_tip_header()['epoch'], 16))
-                request_epoch = pyckb.core.epoch_decode(e.since & 0xffffffffffffff)
+                current_epoch = pyckb.transaction.epoch_decode(int(pyckb.rpc.get_tip_header()['epoch'], 16))
+                request_epoch = pyckb.transaction.epoch_decode(e.since & 0xffffffffffffff)
                 if current_epoch[0] == request_epoch[0]:
                     assert current_epoch[1] >= request_epoch[1]
                 else:
@@ -72,12 +73,12 @@ class WalletTransactionAnalyzer:
 
 class Wallet:
     def __init__(self, prikey: int) -> None:
-        self.prikey = pyckb.core.PriKey(prikey)
+        self.prikey = pyckb.secp256k1_key.PriKey(prikey)
         self.pubkey = self.prikey.pubkey()
-        self.script = pyckb.core.Script(
+        self.script = pyckb.transaction.Script(
             pyckb.config.current.script.secp256k1_blake160.code_hash,
             pyckb.config.current.script.secp256k1_blake160.hash_type,
-            pyckb.core.hash(self.pubkey.sec())[:20]
+            pyckb.transaction.hash(self.pubkey.sec())[:20]
         )
         self.addr = self.script.addr()
 
@@ -119,7 +120,7 @@ class Wallet:
             }
         })['capacity'], 16)
 
-    def transfer(self, script: pyckb.core.Script, capacity: int) -> bytearray:
+    def transfer(self, script: pyckb.transaction.Script, capacity: int) -> bytearray:
         assert capacity >= 61 * pyckb.denomination.ckbytes
         assert self.capacity() > capacity
         sender_capacity = 0
@@ -127,17 +128,17 @@ class Wallet:
         accept_script = script
         change_capacity = 0
         change_script = self.script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, None))
-        tx.raw.outputs.append(pyckb.core.CellOutput(change_capacity, change_script, None))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, None))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(change_capacity, change_script, None))
         tx.raw.outputs_data.append(bytearray())
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), None, None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), None, None).molecule())
         for cell in itertools.islice(self.livecell(), 256):
-            cell_out_point = pyckb.core.OutPoint.rpc_decode(cell['out_point'])
+            cell_out_point = pyckb.transaction.OutPoint.rpc_decode(cell['out_point'])
             cell_capacity = int(cell['output']['capacity'], 16)
-            cell_input = pyckb.core.CellInput(0, cell_out_point)
+            cell_input = pyckb.transaction.CellInput(0, cell_out_point)
             sender_capacity += cell_capacity
             tx.raw.inputs.append(cell_input)
             change_capacity = sender_capacity - accept_capacity - len(tx.molecule()) - 4
@@ -146,52 +147,52 @@ class Wallet:
         assert change_capacity >= 61 * pyckb.denomination.ckbytes
         tx.raw.outputs[1].capacity = change_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, None, None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
 
-    def transfer_all(self, script: pyckb.core.Script) -> bytearray:
+    def transfer_all(self, script: pyckb.transaction.Script) -> bytearray:
         assert self.capacity() > 0
         sender_capacity = 0
         accept_capacity = 0
         accept_script = script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, None))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, None))
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), None, None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), None, None).molecule())
         for cell in itertools.islice(self.livecell(), 256):
-            cell_out_point = pyckb.core.OutPoint.rpc_decode(cell['out_point'])
+            cell_out_point = pyckb.transaction.OutPoint.rpc_decode(cell['out_point'])
             cell_capacity = int(cell['output']['capacity'], 16)
-            cell_input = pyckb.core.CellInput(0, cell_out_point)
+            cell_input = pyckb.transaction.CellInput(0, cell_out_point)
             sender_capacity += cell_capacity
             tx.raw.inputs.append(cell_input)
         accept_capacity = sender_capacity - len(tx.molecule()) - 4
         tx.raw.outputs[0].capacity = accept_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, None, None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
 
-    def script_deploy(self, script: pyckb.core.Script, data: bytearray) -> bytearray:
+    def script_deploy(self, script: pyckb.transaction.Script, data: bytearray) -> bytearray:
         sender_capacity = 0
         accept_capacity = (61 + len(data)) * pyckb.denomination.ckbytes
         accept_script = script
         change_capacity = 0
         change_script = self.script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, None))
-        tx.raw.outputs.append(pyckb.core.CellOutput(change_capacity, change_script, None))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, None))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(change_capacity, change_script, None))
         tx.raw.outputs_data.append(data)
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), None, None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), None, None).molecule())
         for cell in itertools.islice(self.livecell(), 256):
-            cell_out_point = pyckb.core.OutPoint.rpc_decode(cell['out_point'])
+            cell_out_point = pyckb.transaction.OutPoint.rpc_decode(cell['out_point'])
             cell_capacity = int(cell['output']['capacity'], 16)
-            cell_input = pyckb.core.CellInput(0, cell_out_point)
+            cell_input = pyckb.transaction.CellInput(0, cell_out_point)
             sender_capacity += cell_capacity
             tx.raw.inputs.append(cell_input)
             change_capacity = sender_capacity - accept_capacity - len(tx.molecule()) - 4
@@ -200,29 +201,29 @@ class Wallet:
         assert change_capacity >= 61 * pyckb.denomination.ckbytes
         tx.raw.outputs[1].capacity = change_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, None, None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
 
-    def script_deploy_type_id(self, script: pyckb.core.Script, data: bytearray) -> bytearray:
+    def script_deploy_type_id(self, script: pyckb.transaction.Script, data: bytearray) -> bytearray:
         sender_capacity = 0
         accept_capacity = (126 + len(data)) * pyckb.denomination.ckbytes
         accept_script = script
-        accept_typeid = pyckb.core.Script(pyckb.core.type_id_code_hash, pyckb.core.type_id_hash_type, bytearray(32))
+        accept_typeid = pyckb.transaction.Script(pyckb.transaction.type_id_code_hash, pyckb.transaction.type_id_hash_type, bytearray(32))
         change_capacity = 0
         change_script = self.script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, accept_typeid))
-        tx.raw.outputs.append(pyckb.core.CellOutput(change_capacity, change_script, None))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, accept_typeid))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(change_capacity, change_script, None))
         tx.raw.outputs_data.append(data)
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), None, None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), None, None).molecule())
         for cell in itertools.islice(self.livecell(), 256):
-            cell_out_point = pyckb.core.OutPoint.rpc_decode(cell['out_point'])
+            cell_out_point = pyckb.transaction.OutPoint.rpc_decode(cell['out_point'])
             cell_capacity = int(cell['output']['capacity'], 16)
-            cell_input = pyckb.core.CellInput(0, cell_out_point)
+            cell_input = pyckb.transaction.CellInput(0, cell_out_point)
             sender_capacity += cell_capacity
             tx.raw.inputs.append(cell_input)
             change_capacity = sender_capacity - accept_capacity - len(tx.molecule()) - 4
@@ -231,43 +232,43 @@ class Wallet:
         assert change_capacity >= 61 * pyckb.denomination.ckbytes
         # https://github.com/nervosnetwork/rfcs/blob/master/rfcs/0022-transaction-structure/0022-transaction-structure.md#type-id
         assert tx.raw.outputs[0].kype is not None
-        tx.raw.outputs[0].kype.args = pyckb.core.hash(tx.raw.inputs[0].molecule() + bytearray(8))
+        tx.raw.outputs[0].kype.args = pyckb.transaction.hash(tx.raw.inputs[0].molecule() + bytearray(8))
         tx.raw.outputs[1].capacity = change_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, None, None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
 
     def script_update_type_id(
         self,
-        script: pyckb.core.Script,
+        script: pyckb.transaction.Script,
         data: bytearray,
-        out_point: pyckb.core.OutPoint
+        out_point: pyckb.transaction.OutPoint
     ) -> bytearray:
         result = pyckb.rpc.get_transaction('0x' + out_point.tx_hash.hex())
-        origin = pyckb.core.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
+        origin = pyckb.transaction.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
         assert origin.kype is not None
-        assert origin.kype.code_hash == pyckb.core.type_id_code_hash
-        assert origin.kype.hash_type == pyckb.core.type_id_hash_type
+        assert origin.kype.code_hash == pyckb.transaction.type_id_code_hash
+        assert origin.kype.hash_type == pyckb.transaction.type_id_hash_type
         sender_capacity = origin.capacity
         accept_capacity = (126 + len(data)) * pyckb.denomination.ckbytes
         accept_script = script
         accept_typeid = origin.kype
         change_capacity = 0
         change_script = self.script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.inputs.append(pyckb.core.CellInput(0, out_point))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, accept_typeid))
-        tx.raw.outputs.append(pyckb.core.CellOutput(change_capacity, change_script, None))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.inputs.append(pyckb.transaction.CellInput(0, out_point))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, accept_typeid))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(change_capacity, change_script, None))
         tx.raw.outputs_data.append(data)
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), None, None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), None, None).molecule())
         for cell in itertools.islice(self.livecell(), 255):
-            cell_out_point = pyckb.core.OutPoint.rpc_decode(cell['out_point'])
+            cell_out_point = pyckb.transaction.OutPoint.rpc_decode(cell['out_point'])
             cell_capacity = int(cell['output']['capacity'], 16)
-            cell_input = pyckb.core.CellInput(0, cell_out_point)
+            cell_input = pyckb.transaction.CellInput(0, cell_out_point)
             sender_capacity += cell_capacity
             tx.raw.inputs.append(cell_input)
             change_capacity = sender_capacity - accept_capacity - len(tx.molecule()) - 4
@@ -276,7 +277,7 @@ class Wallet:
         assert change_capacity >= 61 * pyckb.denomination.ckbytes
         tx.raw.outputs[1].capacity = change_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, None, None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
@@ -288,25 +289,25 @@ class Wallet:
         sender_capacity = 0
         accept_capacity = capacity
         accept_script = self.script
-        accept_typeid = pyckb.core.Script(
+        accept_typeid = pyckb.transaction.Script(
             pyckb.config.current.script.dao.code_hash,
             pyckb.config.current.script.dao.hash_type,
             bytearray()
         )
         change_capacity = 0
         change_script = self.script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.dao.cell_dep))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, accept_typeid))
-        tx.raw.outputs.append(pyckb.core.CellOutput(change_capacity, change_script, None))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.dao.cell_dep))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, accept_typeid))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(change_capacity, change_script, None))
         tx.raw.outputs_data.append(bytearray(8))
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), None, None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), None, None).molecule())
         for cell in itertools.islice(self.livecell(), 256):
-            cell_out_point = pyckb.core.OutPoint.rpc_decode(cell['out_point'])
+            cell_out_point = pyckb.transaction.OutPoint.rpc_decode(cell['out_point'])
             cell_capacity = int(cell['output']['capacity'], 16)
-            cell_input = pyckb.core.CellInput(0, cell_out_point)
+            cell_input = pyckb.transaction.CellInput(0, cell_out_point)
             sender_capacity += cell_capacity
             tx.raw.inputs.append(cell_input)
             change_capacity = sender_capacity - accept_capacity - len(tx.molecule()) - 4
@@ -315,16 +316,16 @@ class Wallet:
         assert change_capacity >= 61 * pyckb.denomination.ckbytes
         tx.raw.outputs[1].capacity = change_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, None, None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
 
-    def dao_prepare(self, out_point: pyckb.core.OutPoint) -> bytearray:
+    def dao_prepare(self, out_point: pyckb.transaction.OutPoint) -> bytearray:
         # https://github.com/nervosnetwork/rfcs/blob/master/rfcs/0023-dao-deposit-withdraw/0023-dao-deposit-withdraw.md#withdraw-phase-1
         result = pyckb.rpc.get_transaction('0x' + out_point.tx_hash.hex())
         number = int(pyckb.rpc.get_header(result['tx_status']['block_hash'])['number'], 16)
-        origin = pyckb.core.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
+        origin = pyckb.transaction.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
         assert origin.kype is not None
         assert origin.kype.code_hash == pyckb.config.current.script.dao.code_hash
         assert origin.kype.hash_type == pyckb.config.current.script.dao.hash_type
@@ -335,20 +336,20 @@ class Wallet:
         accept_typeid = origin.kype
         change_capacity = 0
         change_script = self.script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.dao.cell_dep))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.dao.cell_dep))
         tx.raw.header_deps.append(bytearray.fromhex(result['tx_status']['block_hash'][2:]))
-        tx.raw.inputs.append(pyckb.core.CellInput(0, out_point))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, accept_typeid))
-        tx.raw.outputs.append(pyckb.core.CellOutput(change_capacity, change_script, None))
+        tx.raw.inputs.append(pyckb.transaction.CellInput(0, out_point))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, accept_typeid))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(change_capacity, change_script, None))
         tx.raw.outputs_data.append(bytearray(number.to_bytes(8, 'little')))
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), None, None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), None, None).molecule())
         for cell in itertools.islice(self.livecell(), 255):
-            cell_out_point = pyckb.core.OutPoint.rpc_decode(cell['out_point'])
+            cell_out_point = pyckb.transaction.OutPoint.rpc_decode(cell['out_point'])
             cell_capacity = int(cell['output']['capacity'], 16)
-            cell_input = pyckb.core.CellInput(0, cell_out_point)
+            cell_input = pyckb.transaction.CellInput(0, cell_out_point)
             sender_capacity += cell_capacity
             tx.raw.inputs.append(cell_input)
             change_capacity = sender_capacity - accept_capacity - len(tx.molecule()) - 4
@@ -357,33 +358,33 @@ class Wallet:
         assert change_capacity >= 61 * pyckb.denomination.ckbytes
         tx.raw.outputs[1].capacity = change_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, None, None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
 
-    def dao_extract(self, out_point: pyckb.core.OutPoint) -> bytearray:
+    def dao_extract(self, out_point: pyckb.transaction.OutPoint) -> bytearray:
         # https://github.com/nervosnetwork/rfcs/blob/master/rfcs/0023-dao-deposit-withdraw/0023-dao-deposit-withdraw.md#withdraw-phase-2
         result = pyckb.rpc.get_transaction('0x' + out_point.tx_hash.hex())
-        origin = pyckb.core.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
+        origin = pyckb.transaction.CellOutput.rpc_decode(result['transaction']['outputs'][out_point.index])
         assert origin.kype is not None
         assert origin.kype.code_hash == pyckb.config.current.script.dao.code_hash
         assert origin.kype.hash_type == pyckb.config.current.script.dao.hash_type
         assert origin.kype.args == bytearray()
         deposit_block_number_byte = bytearray.fromhex(result['transaction']['outputs_data'][out_point.index][2:])
         deposit_block_number = int.from_bytes(deposit_block_number_byte, 'little')
-        deposit_block_header = pyckb.core.Header.rpc_decode(pyckb.rpc.get_header_by_number(hex(deposit_block_number)))
+        deposit_block_header = pyckb.transaction.Header.rpc_decode(pyckb.rpc.get_header_by_number(hex(deposit_block_number)))
         deposit_block_hash = deposit_block_header.hash()
-        deposit_block_epoch = pyckb.core.epoch_decode(deposit_block_header.raw.epoch)
+        deposit_block_epoch = pyckb.transaction.epoch_decode(deposit_block_header.raw.epoch)
         deposit_block_epoch_float = deposit_block_epoch[0] + deposit_block_epoch[1] / deposit_block_epoch[2]
-        deposit_dao_ar = pyckb.core.dao_decode(deposit_block_header.raw.dao)[1]
+        deposit_dao_ar = pyckb.transaction.dao_decode(deposit_block_header.raw.dao)[1]
         prepare_block_hash = bytearray.fromhex(result['tx_status']['block_hash'][2:])
-        prepare_block_header = pyckb.core.Header.rpc_decode(pyckb.rpc.get_header('0x' + prepare_block_hash.hex()))
-        prepare_block_epoch = pyckb.core.epoch_decode(prepare_block_header.raw.epoch)
+        prepare_block_header = pyckb.transaction.Header.rpc_decode(pyckb.rpc.get_header('0x' + prepare_block_hash.hex()))
+        prepare_block_epoch = pyckb.transaction.epoch_decode(prepare_block_header.raw.epoch)
         prepare_block_epoch_float = prepare_block_epoch[0] + prepare_block_epoch[1] / prepare_block_epoch[2]
-        prepare_dao_ar = pyckb.core.dao_decode(prepare_block_header.raw.dao)[1]
+        prepare_dao_ar = pyckb.transaction.dao_decode(prepare_block_header.raw.dao)[1]
         extract_since_delay = math.ceil((prepare_block_epoch_float - deposit_block_epoch_float) / 180) * 180
-        extract_since_epoch = pyckb.core.epoch_encode(
+        extract_since_epoch = pyckb.transaction.epoch_encode(
             deposit_block_epoch[0] + extract_since_delay,
             deposit_block_epoch[1],
             deposit_block_epoch[2],
@@ -393,19 +394,19 @@ class Wallet:
         sender_capacity = (origin.capacity - occupy_capacity) * prepare_dao_ar // deposit_dao_ar + occupy_capacity
         accept_capacity = 0
         accept_script = self.script
-        tx = pyckb.core.Transaction(pyckb.core.RawTransaction(0, [], [], [], [], []), [])
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
-        tx.raw.cell_deps.append(pyckb.core.CellDep.conf_decode(pyckb.config.current.script.dao.cell_dep))
+        tx = pyckb.transaction.Transaction(pyckb.transaction.RawTransaction(0, [], [], [], [], []), [])
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.secp256k1_blake160.cell_dep))
+        tx.raw.cell_deps.append(pyckb.transaction.CellDep.conf_decode(pyckb.config.current.script.dao.cell_dep))
         tx.raw.header_deps.append(deposit_block_hash)
         tx.raw.header_deps.append(prepare_block_hash)
-        tx.raw.inputs.append(pyckb.core.CellInput(extract_since, out_point))
-        tx.raw.outputs.append(pyckb.core.CellOutput(accept_capacity, accept_script, None))
+        tx.raw.inputs.append(pyckb.transaction.CellInput(extract_since, out_point))
+        tx.raw.outputs.append(pyckb.transaction.CellOutput(accept_capacity, accept_script, None))
         tx.raw.outputs_data.append(bytearray())
-        tx.witnesses.append(pyckb.core.WitnessArgs(bytearray(65), bytearray(8), None).molecule())
+        tx.witnesses.append(pyckb.transaction.WitnessArgs(bytearray(65), bytearray(8), None).molecule())
         accept_capacity = sender_capacity - len(tx.molecule()) - 4
         tx.raw.outputs[0].capacity = accept_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
-        tx.witnesses[0] = pyckb.core.WitnessArgs(sg, bytearray(8), None).molecule()
+        tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, bytearray(8), None).molecule()
         WalletTransactionAnalyzer(tx).analyze()
         hash = pyckb.rpc.send_transaction(tx.rpc())
         return bytearray.fromhex(hash[2:])
@@ -415,7 +416,7 @@ class Wallet:
             'script': self.script.rpc(),
             'script_type': 'lock',
             'filter': {
-                'script': pyckb.core.Script(
+                'script': pyckb.transaction.Script(
                     pyckb.config.current.script.dao.code_hash,
                     pyckb.config.current.script.dao.hash_type,
                     bytearray(),
@@ -428,7 +429,7 @@ class Wallet:
             'script': self.script.rpc(),
             'script_type': 'lock',
             'filter': {
-                'script': pyckb.core.Script(
+                'script': pyckb.transaction.Script(
                     pyckb.config.current.script.dao.code_hash,
                     pyckb.config.current.script.dao.hash_type,
                     bytearray(),

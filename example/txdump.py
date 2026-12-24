@@ -26,21 +26,21 @@ if args.file:
     tx_json = json.load(open(args.file))
 if args.hash:
     tx_json = pyckb.rpc.get_transaction(args.hash)['transaction']
-tx = pyckb.core.Transaction.rpc_decode(tx_json)
+tx = pyckb.transaction.Transaction.rpc_decode(tx_json)
 
 mock = {'cell_deps': [], 'header_deps': [], 'inputs': []}
 deps = tx.raw.cell_deps.copy()
 for e in [e for e in tx.raw.cell_deps if e.dep_type == 1]:
     origin = pyckb.rpc.get_transaction(f'0x{e.out_point.tx_hash.hex()}')
-    origin = pyckb.core.Transaction.rpc_decode(origin['transaction'])
+    origin = pyckb.transaction.Transaction.rpc_decode(origin['transaction'])
     data = origin.raw.outputs_data[e.out_point.index]
-    outs = pyckb.molecule.Slice(pyckb.molecule.Custom(pyckb.core.OutPoint.molecule_size())).decode(data)
-    outs = [pyckb.core.OutPoint.molecule_decode(e) for e in outs]
-    deps.extend([pyckb.core.CellDep(e, 0) for e in outs])
+    outs = pyckb.molecule.Slice(pyckb.molecule.Custom(pyckb.transaction.OutPoint.molecule_size())).decode(data)
+    outs = [pyckb.transaction.OutPoint.molecule_decode(e) for e in outs]
+    deps.extend([pyckb.transaction.CellDep(e, 0) for e in outs])
 for e in deps:
     origin = pyckb.rpc.get_transaction(f'0x{e.out_point.tx_hash.hex()}')
     header = origin['tx_status']['block_hash']
-    origin = pyckb.core.Transaction.rpc_decode(origin['transaction'])
+    origin = pyckb.transaction.Transaction.rpc_decode(origin['transaction'])
     output = origin.raw.outputs[e.out_point.index]
     data = origin.raw.outputs_data[e.out_point.index]
     mock['cell_deps'].append({
@@ -55,7 +55,7 @@ for h in tx.raw.header_deps:
 for e in tx.raw.inputs:
     origin = pyckb.rpc.get_transaction(f'0x{e.previous_output.tx_hash.hex()}')
     header = origin['tx_status']['block_hash']
-    origin = pyckb.core.Transaction.rpc_decode(origin['transaction'])
+    origin = pyckb.transaction.Transaction.rpc_decode(origin['transaction'])
     output = origin.raw.outputs[e.previous_output.index]
     data = origin.raw.outputs_data[e.previous_output.index]
     mock['inputs'].append({

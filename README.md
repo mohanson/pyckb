@@ -21,12 +21,12 @@ $ python -m pip install --editable .
 
 By default, pyckb is configured on the develop. To switch networks, use `pyckb.config.current = pyckb.config.mainnet`.
 
-**example/addr.py**
+**example/address.py**
 
 Calculate address from private key in secp256k1 lock.
 
 ```sh
-$ python example/addr.py --prikey 1
+$ python example/address.py --prikey 1
 
 # ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqt4z78ng4yutl5u6xsv27ht6q08mhujf8s2r0n40
 ```
