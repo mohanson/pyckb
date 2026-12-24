@@ -55,7 +55,7 @@ class Resource:
 
     def create_script_by_data(self, cell: Cell, args: bytearray) -> pyckb.transaction.Script:
         # Create a script using the hash of a cell's data as the code hash.
-        return pyckb.transaction.Script(pyckb.transaction.hash(cell.data), pyckb.transaction.script_hash_type_data2, args)
+        return pyckb.transaction.Script(pyckb.hash.blake2b(cell.data), pyckb.transaction.script_hash_type_data2, args)
 
     def create_script_by_type(self, cell: Cell, args: bytearray) -> pyckb.transaction.Script:
         # Create a script using the hash of a cell's type script as the code hash.

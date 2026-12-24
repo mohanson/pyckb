@@ -27,7 +27,7 @@ hole = pyckb.transaction.Script(
 
 with open(args.file, 'rb') as f:
     data = bytearray(f.read())
-    print(f'script.code_hash = {pyckb.transaction.hash(data).hex()}')
+    print(f'script.code_hash = {pyckb.hash.blake2b(data).hex()}')
     print(f'script.hash_type = 2(data1)')
     hash = user.script_deploy(hole, data)
     print(f'out_point.hash   = {hash.hex()}')

@@ -6,7 +6,7 @@ def test_addr():
     pyckb.config.current = pyckb.config.develop
     prikey = pyckb.secp256k1_key.PriKey(1)
     pubkey = prikey.pubkey()
-    args = pyckb.transaction.hash(pubkey.sec())[:20]
+    args = pyckb.hash.blake2b(pubkey.sec())[:20]
     script = pyckb.transaction.Script(
         pyckb.config.current.script.secp256k1_blake160.code_hash,
         pyckb.config.current.script.secp256k1_blake160.hash_type,

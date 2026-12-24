@@ -78,7 +78,7 @@ class Wallet:
         self.script = pyckb.transaction.Script(
             pyckb.config.current.script.secp256k1_blake160.code_hash,
             pyckb.config.current.script.secp256k1_blake160.hash_type,
-            pyckb.transaction.hash(self.pubkey.sec())[:20]
+            pyckb.hash.blake2b(self.pubkey.sec())[:20]
         )
         self.addr = self.script.addr()
 
@@ -232,7 +232,7 @@ class Wallet:
         assert change_capacity >= 61 * pyckb.denomination.ckbytes
         # https://github.com/nervosnetwork/rfcs/blob/master/rfcs/0022-transaction-structure/0022-transaction-structure.md#type-id
         assert tx.raw.outputs[0].kype is not None
-        tx.raw.outputs[0].kype.args = pyckb.transaction.hash(tx.raw.inputs[0].molecule() + bytearray(8))
+        tx.raw.outputs[0].kype.args = pyckb.hash.blake2b(tx.raw.inputs[0].molecule() + bytearray(8))
         tx.raw.outputs[1].capacity = change_capacity
         sg = self.prikey.sign(tx.hash_sighash_all(0, []))
         tx.witnesses[0] = pyckb.transaction.WitnessArgs(sg, None, None).molecule()

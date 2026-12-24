@@ -19,7 +19,7 @@ if args.net == 'testnet':
 
 prikey = pyckb.secp256k1_key.PriKey(int(args.prikey, 0))
 pubkey = prikey.pubkey()
-args = pyckb.transaction.hash(pubkey.sec())[:20]
+args = pyckb.hash.blake2b(pubkey.sec())[:20]
 script = pyckb.transaction.Script(
     pyckb.config.current.script.secp256k1_blake160.code_hash,
     pyckb.config.current.script.secp256k1_blake160.hash_type,

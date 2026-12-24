@@ -45,7 +45,7 @@ def test_pubkey():
 def test_pubkey_hash():
     prikey = pyckb.secp256k1_key.PriKey(1)
     pubkey = prikey.pubkey()
-    assert pyckb.transaction.hash(pubkey.sec())[:20].hex() == '75178f34549c5fe9cd1a0c57aebd01e7ddf9249e'
+    assert pyckb.hash.blake2b(pubkey.sec())[:20].hex() == '75178f34549c5fe9cd1a0c57aebd01e7ddf9249e'
 
 
 def test_script():
