@@ -1,13 +1,13 @@
 import json
 import subprocess
 
-import pyckb.core
+import pyckb.transaction
 
 
 class Cell:
     # Define a class to represent a ckb cell, which is a basic unit of data storage in the ckb blockchain.
 
-    def __init__(self, out_point: pyckb.core.OutPoint, cell_output: pyckb.core.CellOutput, data: bytearray) -> None:
+    def __init__(self, out_point: pyckb.transaction.OutPoint, cell_output: pyckb.transaction.CellOutput, data: bytearray) -> None:
         self.out_point = out_point
         self.cell_output = cell_output
         self.data = data
@@ -17,65 +17,65 @@ class Resource:
     # Define a class to manage resources, primarily cells.
 
     def __init__(self) -> None:
-        self.cell: dict[pyckb.core.OutPoint, Cell] = {}
+        self.cell: dict[pyckb.transaction.OutPoint, Cell] = {}
         self.cell_outpoint_hash = bytearray(32)
         self.cell_outpoint_incr = 0
 
     def create_cell(
         self,
         capacity: int,
-        lock: pyckb.core.Script,
-        type: pyckb.core.Script | None,
+        lock: pyckb.transaction.Script,
+        type: pyckb.transaction.Script | None,
         data: bytearray,
     ) -> Cell:
         # Create a new cell with specified parameters and store it in the resource.
-        cell_out_point = pyckb.core.OutPoint(self.cell_outpoint_hash, self.cell_outpoint_incr)
-        cell_output = pyckb.core.CellOutput(capacity, lock, type)
+        cell_out_point = pyckb.transaction.OutPoint(self.cell_outpoint_hash, self.cell_outpoint_incr)
+        cell_output = pyckb.transaction.CellOutput(capacity, lock, type)
         cell_meta = Cell(cell_out_point, cell_output, data)
         self.cell[cell_out_point] = cell_meta
         self.cell_outpoint_incr += 1
         return cell_meta
 
-    def create_cell_dep(self, cell: Cell, dep_type: int) -> pyckb.core.CellDep:
+    def create_cell_dep(self, cell: Cell, dep_type: int) -> pyckb.transaction.CellDep:
         # Create a cell dependency referencing an existing cell.
-        return pyckb.core.CellDep(cell.out_point, dep_type)
+        return pyckb.transaction.CellDep(cell.out_point, dep_type)
 
-    def create_cell_input(self, cell: Cell) -> pyckb.core.CellInput:
+    def create_cell_input(self, cell: Cell) -> pyckb.transaction.CellInput:
         # Create an input referencing an existing cell.
-        return pyckb.core.CellInput(0, cell.out_point)
+        return pyckb.transaction.CellInput(0, cell.out_point)
 
     def create_cell_output(
         self,
         capacity: int,
-        lock: pyckb.core.Script,
-        type: pyckb.core.Script | None,
-    ) -> pyckb.core.CellOutput:
+        lock: pyckb.transaction.Script,
+        type: pyckb.transaction.Script | None,
+    ) -> pyckb.transaction.CellOutput:
         # Create a cell output with specified parameters.
-        return pyckb.core.CellOutput(capacity, lock, type)
+        return pyckb.transaction.CellOutput(capacity, lock, type)
 
-    def create_script_by_data(self, cell: Cell, args: bytearray) -> pyckb.core.Script:
+    def create_script_by_data(self, cell: Cell, args: bytearray) -> pyckb.transaction.Script:
         # Create a script using the hash of a cell's data as the code hash.
-        return pyckb.core.Script(pyckb.core.hash(cell.data), pyckb.core.script_hash_type_data2, args)
+        return pyckb.transaction.Script(pyckb.hash.blake2b(cell.data), pyckb.transaction.script_hash_type_data2, args)
 
-    def create_script_by_type(self, cell: Cell, args: bytearray) -> pyckb.core.Script:
+    def create_script_by_type(self, cell: Cell, args: bytearray) -> pyckb.transaction.Script:
         # Create a script using the hash of a cell's type script as the code hash.
         assert cell.cell_output.kype is not None
-        return pyckb.core.Script(cell.cell_output.kype.hash(), pyckb.core.script_hash_type_type, args)
+        return pyckb.transaction.Script(cell.cell_output.kype.hash(), pyckb.transaction.script_hash_type_type, args)
 
-    def create_script_in_vain(self) -> pyckb.core.Script:
+    def create_script_in_vain(self) -> pyckb.transaction.Script:
         # Create a dummy script with zeroed-out code hash and no arguments.
-        return pyckb.core.Script(bytearray(32), pyckb.core.script_hash_type_data2, bytearray())
+        return pyckb.transaction.Script(bytearray(32), pyckb.transaction.script_hash_type_data2, bytearray())
 
-    def create_type_id(self) -> pyckb.core.Script:
+    def create_type_id(self) -> pyckb.transaction.Script:
         # Create a type id script, commonly used in ckb for unique identification.
         args = bytearray(self.cell_outpoint_incr.to_bytes(32))
-        return pyckb.core.Script(pyckb.core.type_id_code_hash, pyckb.core.type_id_hash_type, args)
+        return pyckb.transaction.Script(pyckb.transaction.type_id_code_hash, pyckb.transaction.type_id_hash_type, args)
 
 
 class Verifier:
     # Define a class to verify transactions using the ckb-debugger tool.
 
-    def __init__(self, resource: Resource, tx: pyckb.core.Transaction) -> None:
+    def __init__(self, resource: Resource, tx: pyckb.transaction.Transaction) -> None:
         # Path/command for the CKB debugger tool.
         self.debugger = 'ckb-debugger'
         self.resource = resource
@@ -89,8 +89,8 @@ class Verifier:
         for e in [e for e in self.tx.raw.cell_deps if e.dep_type == 1]:
             cell = self.resource.cell[e.out_point]
             cout = pyckb.molecule.Slice(pyckb.molecule.Custom).decode(cell.data)
-            cout = [pyckb.core.OutPoint.molecule_decode(e) for e in cout]
-            cdep = [pyckb.core.CellDep(e, 0) for e in cout]
+            cout = [pyckb.transaction.OutPoint.molecule_decode(e) for e in cout]
+            cdep = [pyckb.transaction.CellDep(e, 0) for e in cout]
             deps.extend(cdep)
         for e in deps:
             cell = self.resource.cell[e.out_point]

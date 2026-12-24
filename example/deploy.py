@@ -19,7 +19,7 @@ if args.net == 'testnet':
     pyckb.config.current = pyckb.config.testnet
 
 user = pyckb.wallet.Wallet(int(args.prikey, 0))
-hole = pyckb.core.Script(
+hole = pyckb.transaction.Script(
     pyckb.config.current.script.secp256k1_blake160.code_hash,
     pyckb.config.current.script.secp256k1_blake160.hash_type,
     bytearray([0] * 20)
@@ -27,7 +27,7 @@ hole = pyckb.core.Script(
 
 with open(args.file, 'rb') as f:
     data = bytearray(f.read())
-    print(f'script.code_hash = {pyckb.core.hash(data).hex()}')
+    print(f'script.code_hash = {pyckb.hash.blake2b(data).hex()}')
     print(f'script.hash_type = 2(data1)')
     hash = user.script_deploy(hole, data)
     print(f'out_point.hash   = {hash.hex()}')

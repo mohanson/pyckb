@@ -39,7 +39,7 @@ def test_wallet_script_deploy_type_id():
     user = pyckb.wallet.Wallet(1)
     hash = user.script_deploy_type_id(user.script, bytearray([0, 1, 2, 3]))
     pyckb.rpc.wait(f'0x{hash.hex()}')
-    out_point = pyckb.core.OutPoint(hash, 0)
+    out_point = pyckb.transaction.OutPoint(hash, 0)
     hash = user.script_update_type_id(user.script, bytearray([0, 1, 2, 3, 4, 5]), out_point)
     pyckb.rpc.wait(f'0x{hash.hex()}')
 
@@ -50,5 +50,5 @@ def test_wallet_dao():
     user = pyckb.wallet.Wallet(1)
     hash = user.dao_deposit(200 * pyckb.denomination.ckbytes)
     pyckb.rpc.wait(f'0x{hash.hex()}')
-    hash = user.dao_prepare(pyckb.core.OutPoint(hash, 0))
+    hash = user.dao_prepare(pyckb.transaction.OutPoint(hash, 0))
     pyckb.rpc.wait(f'0x{hash.hex()}')
